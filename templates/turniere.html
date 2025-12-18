@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+
+{% block title %}Turniere - Tennis Planer{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <h1>Turniere</h1>
+    </div>
+</div>
+
+<div class="row mt-3">
+    <div class="col-md-12">
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createModal">
+            ➕ Neues Turnier
+        </button>
+    </div>
+</div>
+
+<div class="row mt-3">
+    <div class="col-md-12">
+        <div id="alert-container"></div>
+        
+        {% if turniere %}
+        <div class="list-group">
+            {% for t in turniere %}
+            <a href="/turnier/{{ t.id }}" class="list-group-item list-group-item-action">
+                <div class="d-flex w-100 justify-content-between">
+                    <h5 class="mb-1">{{ t.name }}</h5>
+                    <small>{{ t.datum.strftime('%d.%m.%Y') }}</small>
+                </div>
+                <p class="mb-1">
+                    {{ t.anzahl_runden }} Runden • 
+                    {{ t.runden|length }} konfiguriert • 
+                    Mindesteinsätze: {{ t.mindesteinsaetze_default }}
+                </p>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-info">
+            Noch keine Turniere angelegt. Erstelle dein erstes Turnier!
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Modal: Neues Turnier -->
+<div class="modal fade" id="createModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Neues Turnier erstellen</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="createForm">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Turniername</label>
+                        <input type="text" class="form-control" id="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="datum" class="form-label">Datum</label>
+                        <input type="date" class="form-control" id="datum" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="anzahl-runden" class="form-label">Anzahl Runden</label>
+                        <input type="number" class="form-control" id="anzahl-runden" min="1" value="3" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="mindesteinsaetze" class="form-label">Mindesteinsätze (Standard)</label>
+                        <input type="number" class="form-control" id="mindesteinsaetze" min="1" value="2" required>
+                        <small class="form-text text-muted">Kann später pro Spieler*in überschrieben werden</small>
+                    </div>
+                    
+                    <hr>
+                    <h6>Runden konfigurieren</h6>
+                    <div id="runden-container"></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Abbrechen</button>
+                <button type="button" class="btn btn-primary" id="saveCreateBtn">Turnier erstellen</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function showAlert(message, type = 'success') {
+        const alertHtml = `
+            <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        `;
+        document.getElementById('alert-container').innerHTML = alertHtml;
+        setTimeout(() => {
+            document.getElementById('alert-container').innerHTML = '';
+        }, 5000);
+    }
+
+    // Runden dynamisch generieren
+    function generateRundenInputs() {
+        const anzahl = parseInt(document.getElementById('anzahl-runden').value) || 0;
+        const container = document.getElementById('runden-container');
+        container.innerHTML = '';
+
+        for (let i = 1; i <= anzahl; i++) {
+            const rundeHtml = `
+                <div class="card mb-2">
+                    <div class="card-body">
+                        <h6>Runde ${i}</h6>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label class="form-label">Uhrzeit</label>
+                                <input type="time" class="form-control runde-uhrzeit" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Anzahl Plätze</label>
+                                <input type="number" class="form-control runde-plaetze" min="1" value="2" required>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.innerHTML += rundeHtml;
+        }
+    }
+
+    // Event: Anzahl Runden ändert sich
+    document.getElementById('anzahl-runden').addEventListener('change', generateRundenInputs);
+
+    // Modal öffnen -> Runden generieren
+    document.getElementById('createModal').addEventListener('show.bs.modal', () => {
+        generateRundenInputs();
+    });
+
+    // Turnier erstellen
+    document.getElementById('saveCreateBtn').addEventListener('click', async () => {
+        const name = document.getElementById('name').value;
+        const datum = document.getElementById('datum').value;
+        const anzahlRunden = parseInt(document.getElementById('anzahl-runden').value);
+        const mindesteinsaetze = parseInt(document.getElementById('mindesteinsaetze').value);
+
+        // Runden sammeln
+        const uhrzeiten = document.querySelectorAll('.runde-uhrzeit');
+        const plaetze = document.querySelectorAll('.runde-plaetze');
+        
+        const runden = [];
+        for (let i = 0; i < anzahlRunden; i++) {
+            if (!uhrzeiten[i].value || !plaetze[i].value) {
+                showAlert('Bitte alle Runden-Felder ausfüllen', 'warning');
+                return;
+            }
+            runden.push({
+                runden_nummer: i + 1,
+                uhrzeit: uhrzeiten[i].value,
+                anzahl_plaetze: parseInt(plaetze[i].value)
+            });
+        }
+
+        const data = {
+            name,
+            datum,
+            anzahl_runden: anzahlRunden,
+            mindesteinsaetze_default: mindesteinsaetze,
+            runden
+        };
+
+        try {
+            const response = await fetch('/api/turniere', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+
+            if (response.ok) {
+                showAlert('Turnier erfolgreich erstellt!');
+                bootstrap.Modal.getInstance(document.getElementById('createModal')).hide();
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                const error = await response.json();
+                showAlert(error.error, 'danger');
+            }
+        } catch (error) {
+            showAlert('Fehler beim Erstellen: ' + error, 'danger');
+        }
+    });
+</script>
+{% endblock %}

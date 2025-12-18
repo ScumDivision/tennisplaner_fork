@@ -1,0 +1,509 @@
+{% extends "base.html" %}
+
+{% block title %}{{ turnier.name }} - Tennis Planer{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="/turniere">Turniere</a></li>
+                <li class="breadcrumb-item active">{{ turnier.name }}</li>
+            </ol>
+        </nav>
+        <h1>{{ turnier.name }}</h1>
+        <p class="lead">{{ turnier.datum.strftime('%d.%m.%Y') }}</p>
+    </div>
+</div>
+
+<div class="row mt-3">
+    <div class="col-md-12">
+        <div id="alert-container"></div>
+    </div>
+</div>
+
+<!-- Turnier-Info -->
+<div class="row mt-3">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5>Turnier-Konfiguration</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-sm">
+                    <tr>
+                        <th>Anzahl Runden:</th>
+                        <td>{{ turnier.anzahl_runden }}</td>
+                    </tr>
+                    <tr>
+                        <th>Mindesteinsätze (Standard):</th>
+                        <td>{{ turnier.mindesteinsaetze_default }}</td>
+                    </tr>
+                </table>
+                
+                <h6 class="mt-3">Runden:</h6>
+                <table class="table table-sm table-striped">
+                    <thead>
+                        <tr>
+                            <th>Runde</th>
+                            <th>Uhrzeit</th>
+                            <th>Plätze</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for runde in turnier.runden|sort(attribute='runden_nummer') %}
+                        <tr>
+                            <td>{{ runde.runden_nummer }}</td>
+                            <td>{{ runde.uhrzeit }}</td>
+                            <td>{{ runde.anzahl_plaetze }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Teilnehmer ({{ turnier.teilnehmer_config|length }})</h5>
+                <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addTeilnehmerModal">
+                    ➕ Hinzufügen
+                </button>
+            </div>
+            <div class="card-body">
+                {% if turnier.teilnehmer_config %}
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Geschlecht</th>
+                            <th>Einsätze</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="teilnehmer-list">
+                        {% for tt in turnier.teilnehmer_config %}
+                        <tr data-teilnehmer-id="{{ tt.teilnehmer_id }}">
+                            <td>{{ tt.teilnehmer.vorname }} {{ tt.teilnehmer.nachname }}</td>
+                            <td>{{ 'Dame' if tt.teilnehmer.geschlecht == 'D' else 'Herr' }}</td>
+                            <td>
+                                <input type="number" 
+                                       class="form-control form-control-sm einsaetze-input" 
+                                       value="{{ tt.mindesteinsaetze or turnier.mindesteinsaetze_default }}"
+                                       min="0"
+                                       data-teilnehmer-id="{{ tt.teilnehmer_id }}"
+                                       style="width: 80px;">
+                                {% if tt.mindesteinsaetze %}
+                                <small class="text-muted">überschrieben</small>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <button class="btn btn-sm btn-danger remove-teilnehmer-btn" 
+                                        data-teilnehmer-id="{{ tt.teilnehmer_id }}">
+                                    🗑️
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p class="text-muted">Noch keine Teilnehmer zugeordnet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Aktionen -->
+<div class="row mt-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Wunschpaarungen ({{ turnier.wunschpaarungen|length }})</h5>
+                <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addWunschModal">
+                    ➕ Hinzufügen
+                </button>
+            </div>
+            <div class="card-body">
+                {% if turnier.wunschpaarungen %}
+                <div class="list-group" id="wunschpaarungen-list">
+                    {% for wp in turnier.wunschpaarungen %}
+                    <div class="list-group-item d-flex justify-content-between align-items-center" data-wp-id="{{ wp.id }}">
+                        <span>
+                            {{ wp.dame.vorname }} {{ wp.dame.nachname }} + {{ wp.herr.vorname }} {{ wp.herr.nachname }}
+                        </span>
+                        <button class="btn btn-sm btn-danger delete-wunsch-btn" data-wp-id="{{ wp.id }}">
+                            🗑️
+                        </button>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted">Keine Wunschpaarungen definiert.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-12">
+        <button class="btn btn-success btn-lg" id="generiereBtn">
+            🎲 Paarungen generieren
+        </button>
+        <small class="text-muted ms-2">Berücksichtigt Wunschpaarungen und Mindesteinsätze</small>
+        <div id="generation-result" class="mt-3"></div>
+    </div>
+</div>
+
+<!-- Paarungsplan -->
+<div class="row mt-4" id="paarungsplan-section" style="display: none;">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header">
+                <h5>Generierter Paarungsplan</h5>
+            </div>
+            <div class="card-body" id="paarungsplan-content">
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Teilnehmer hinzufügen -->
+<div class="modal fade" id="addTeilnehmerModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Teilnehmer hinzufügen</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Wähle Teilnehmer aus:</p>
+                <div id="teilnehmer-checkboxes">
+                    {% for t in teilnehmer %}
+                    <div class="form-check">
+                        <input class="form-check-input teilnehmer-checkbox" 
+                               type="checkbox" 
+                               value="{{ t.id }}" 
+                               id="teilnehmer-{{ t.id }}">
+                        <label class="form-check-label" for="teilnehmer-{{ t.id }}">
+                            {{ t.vorname }} {{ t.nachname }} ({{ 'Dame' if t.geschlecht == 'D' else 'Herr' }})
+                        </label>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Abbrechen</button>
+                <button type="button" class="btn btn-primary" id="saveTeilnehmerBtn">Hinzufügen</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Wunschpaarung hinzufügen -->
+<div class="modal fade" id="addWunschModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Wunschpaarung hinzufügen</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="wunschForm">
+                    <div class="mb-3">
+                        <label for="wunsch-dame" class="form-label">Dame</label>
+                        <select class="form-select" id="wunsch-dame" required>
+                            <option value="">Bitte wählen...</option>
+                            {% for tt in turnier.teilnehmer_config %}
+                            {% if tt.teilnehmer.geschlecht == 'D' %}
+                            <option value="{{ tt.teilnehmer.id }}">
+                                {{ tt.teilnehmer.vorname }} {{ tt.teilnehmer.nachname }}
+                            </option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="wunsch-herr" class="form-label">Herr</label>
+                        <select class="form-select" id="wunsch-herr" required>
+                            <option value="">Bitte wählen...</option>
+                            {% for tt in turnier.teilnehmer_config %}
+                            {% if tt.teilnehmer.geschlecht == 'H' %}
+                            <option value="{{ tt.teilnehmer.id }}">
+                                {{ tt.teilnehmer.vorname }} {{ tt.teilnehmer.nachname }}
+                            </option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Abbrechen</button>
+                <button type="button" class="btn btn-primary" id="saveWunschBtn">Hinzufügen</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script id="turnier-data" type="application/json">
+{
+    "turnierId": {{ turnier.id }},
+    "existingTeilnehmer": {{ turnier.teilnehmer_config|map(attribute='teilnehmer_id')|list|tojson }}
+}
+</script>
+
+<script>
+    // Daten aus JSON-Block laden
+    const tournamentData = JSON.parse(document.getElementById('turnier-data').textContent);
+    const turnierId = tournamentData.turnierId;
+    const existingTeilnehmer = tournamentData.existingTeilnehmer;
+
+    // Modal öffnen -> bereits zugeordnete Teilnehmer disablen
+    document.getElementById('addTeilnehmerModal').addEventListener('show.bs.modal', () => {
+        document.querySelectorAll('.teilnehmer-checkbox').forEach(checkbox => {
+            const teilnehmerId = parseInt(checkbox.value);
+            if (existingTeilnehmer.includes(teilnehmerId)) {
+                checkbox.checked = true;
+                checkbox.disabled = true;
+            }
+        });
+    });
+
+    function showAlert(message, type = 'success') {
+        const alertHtml = `
+            <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        `;
+        document.getElementById('alert-container').innerHTML = alertHtml;
+        setTimeout(() => {
+            document.getElementById('alert-container').innerHTML = '';
+        }, 5000);
+    }
+
+    // Teilnehmer hinzufügen
+    document.getElementById('saveTeilnehmerBtn').addEventListener('click', async () => {
+        const checkboxes = document.querySelectorAll('.teilnehmer-checkbox:checked:not([disabled])');
+        const teilnehmerIds = Array.from(checkboxes).map(cb => parseInt(cb.value));
+
+        if (teilnehmerIds.length === 0) {
+            showAlert('Bitte wähle mindestens einen Teilnehmer aus', 'warning');
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/turniere/${turnierId}/teilnehmer`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({teilnehmer_ids: teilnehmerIds})
+            });
+
+            if (response.ok) {
+                showAlert('Teilnehmer erfolgreich hinzugefügt!');
+                bootstrap.Modal.getInstance(document.getElementById('addTeilnehmerModal')).hide();
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                showAlert('Fehler beim Hinzufügen', 'danger');
+            }
+        } catch (error) {
+            showAlert('Fehler: ' + error, 'danger');
+        }
+    });
+
+    // Mindesteinsätze ändern (mit Debounce)
+    let updateTimeout;
+    document.querySelectorAll('.einsaetze-input').forEach(input => {
+        input.addEventListener('change', async () => {
+            clearTimeout(updateTimeout);
+            updateTimeout = setTimeout(async () => {
+                const teilnehmerId = input.dataset.teilnehmerId;
+                const value = parseInt(input.value);
+
+                try {
+                    const response = await fetch(`/api/turniere/${turnierId}/teilnehmer/${teilnehmerId}`, {
+                        method: 'PUT',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({mindesteinsaetze: value})
+                    });
+
+                    if (response.ok) {
+                        showAlert('Einsätze aktualisiert!', 'success');
+                    }
+                } catch (error) {
+                    showAlert('Fehler beim Aktualisieren', 'danger');
+                }
+            }, 1000);
+        });
+    });
+
+    // Teilnehmer entfernen
+    document.querySelectorAll('.remove-teilnehmer-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            if (!confirm('Teilnehmer wirklich entfernen?')) return;
+
+            const teilnehmerId = btn.dataset.teilnehmerId;
+            try {
+                const response = await fetch(`/api/turniere/${turnierId}/teilnehmer/${teilnehmerId}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    showAlert('Teilnehmer entfernt!');
+                    setTimeout(() => location.reload(), 1000);
+                }
+            } catch (error) {
+                showAlert('Fehler beim Entfernen', 'danger');
+            }
+        });
+    });
+    
+    // Wunschpaarung hinzufügen
+    document.getElementById('saveWunschBtn').addEventListener('click', async () => {
+        const dameId = parseInt(document.getElementById('wunsch-dame').value);
+        const herrId = parseInt(document.getElementById('wunsch-herr').value);
+        
+        if (!dameId || !herrId) {
+            showAlert('Bitte beide auswählen', 'warning');
+            return;
+        }
+        
+        try {
+            const response = await fetch(`/api/turniere/${turnierId}/wunschpaarungen`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({dame_id: dameId, herr_id: herrId})
+            });
+            
+            if (response.ok) {
+                showAlert('Wunschpaarung hinzugefügt!');
+                bootstrap.Modal.getInstance(document.getElementById('addWunschModal')).hide();
+                document.getElementById('wunschForm').reset();
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                const error = await response.json();
+                showAlert(error.error, 'danger');
+            }
+        } catch (error) {
+            showAlert('Fehler: ' + error, 'danger');
+        }
+    });
+    
+    // Wunschpaarung löschen
+    document.querySelectorAll('.delete-wunsch-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            if (!confirm('Wunschpaarung wirklich löschen?')) return;
+            
+            const wpId = btn.dataset.wpId;
+            try {
+                const response = await fetch(`/api/turniere/${turnierId}/wunschpaarungen/${wpId}`, {
+                    method: 'DELETE'
+                });
+                
+                if (response.ok) {
+                    showAlert('Wunschpaarung gelöscht!');
+                    setTimeout(() => location.reload(), 1000);
+                }
+            } catch (error) {
+                showAlert('Fehler: ' + error, 'danger');
+            }
+        });
+    });
+    
+    // Paarungen generieren
+    document.getElementById('generiereBtn').addEventListener('click', async () => {
+        if (!confirm('Bestehende Paarungen werden überschrieben. Fortfahren?')) return;
+        
+        const btn = document.getElementById('generiereBtn');
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Generiere...';
+        
+        try {
+            const response = await fetch(`/api/turniere/${turnierId}/paarungen/generieren`, {
+                method: 'POST'
+            });
+            
+            if (response.ok) {
+                const stats = await response.json();
+                document.getElementById('generation-result').innerHTML = `
+                    <div class="alert alert-success">
+                        <strong>Paarungen erfolgreich generiert!</strong><br>
+                        ${stats.anzahl_spiele} Spiele erstellt (${stats.anzahl_paarungen} Paarungen)<br>
+                        ${stats.platzierte_wunschpaarungen} Wunschpaarungen berücksichtigt<br>
+                        ${stats.wiederholungen} Wiederholungen
+                    </div>
+                `;
+                ladePaarungen();
+            } else {
+                const error = await response.json();
+                document.getElementById('generation-result').innerHTML = `
+                    <div class="alert alert-danger">${error.error}</div>
+                `;
+            }
+        } catch (error) {
+            document.getElementById('generation-result').innerHTML = `
+                <div class="alert alert-danger">Fehler: ${error}</div>
+            `;
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '🎲 Paarungen generieren';
+        }
+    });
+    
+    // Paarungen laden und anzeigen
+    async function ladePaarungen() {
+        try {
+            const response = await fetch(`/api/turniere/${turnierId}/paarungen`);
+            const paarungen = await response.json();
+            
+            if (paarungen.length === 0) {
+                return;
+            }
+            
+            // Nach Runden gruppieren
+            const rundenMap = {};
+            paarungen.forEach(p => {
+                if (!rundenMap[p.runden_nummer]) {
+                    rundenMap[p.runden_nummer] = [];
+                }
+                rundenMap[p.runden_nummer].push(p);
+            });
+            
+            let html = '';
+            Object.keys(rundenMap).sort((a, b) => a - b).forEach(rundenNr => {
+                html += `<h6>Runde ${rundenNr}</h6>`;
+                html += '<table class="table table-sm table-bordered mb-4">';
+                html += '<thead><tr><th>Platz</th><th>Paarung 1</th><th>vs</th><th>Paarung 2</th></tr></thead><tbody>';
+                
+                rundenMap[rundenNr].sort((a, b) => a.platz_nummer - b.platz_nummer).forEach(p => {
+                    html += `<tr>
+                        <td><strong>Platz ${p.platz_nummer}</strong></td>
+                        <td>${p.paarung1.dame.vorname} ${p.paarung1.dame.nachname}<br>+ ${p.paarung1.herr.vorname} ${p.paarung1.herr.nachname}</td>
+                        <td style="text-align: center; vertical-align: middle;"><strong>VS</strong></td>
+                        <td>${p.paarung2.dame.vorname} ${p.paarung2.dame.nachname}<br>+ ${p.paarung2.herr.vorname} ${p.paarung2.herr.nachname}</td>
+                    </tr>`;
+                });
+                
+                html += '</tbody></table>';
+            });
+            
+            document.getElementById('paarungsplan-content').innerHTML = html;
+            document.getElementById('paarungsplan-section').style.display = 'block';
+            
+        } catch (error) {
+            console.error('Fehler beim Laden der Paarungen:', error);
+        }
+    }
+    
+    // Beim Laden: Paarungen anzeigen falls vorhanden
+    ladePaarungen();
+</script>
+{% endblock %}
