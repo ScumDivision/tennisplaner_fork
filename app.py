@@ -1,17 +1,9 @@
-import os
-
+from flask import Flask, render_template, request, jsonify, redirect, url_for, send_file
 import pandas as pd
-from flask import Flask, jsonify, redirect, render_template, request, url_for
-from models import (
-    Paarung,
-    Runde,
-    Teilnehmer,
-    Turnier,
-    TurnierTeilnehmer,
-    Wunschpaarung,
-    db,
-)
+import os
+from models import db, Teilnehmer, Turnier, Runde, TurnierTeilnehmer, Paarung, Wunschpaarung
 from paarung_generator import PaarungsGenerator
+from pdf_generator import PaarungsplanPDF
 
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///tennis_planner.db'
@@ -418,6 +410,32 @@ def api_get_paarungen(id):
         Paarung.runden_nummer, Paarung.platz_nummer
     ).all()
     return jsonify([p.to_dict() for p in paarungen])
+
+
+@app.route('/api/turniere/<int:id>/paarungen/pdf', methods=['GET'])
+def api_export_paarungen_pdf(id):
+    """API: Paarungsplan als PDF exportieren"""
+    turnier = Turnier.query.get_or_404(id)
+    paarungen = Paarung.query.filter_by(turnier_id=id).order_by(
+        Paarung.runden_nummer, Paarung.platz_nummer
+    ).all()
+    
+    if not paarungen:
+        return jsonify({'error': 'Keine Paarungen vorhanden'}), 404
+    
+    # PDF generieren
+    pdf_gen = PaarungsplanPDF(turnier, paarungen)
+    pdf_buffer = pdf_gen.generiere()
+    
+    # Dateiname
+    filename = f"Paarungsplan_{turnier.name.replace(' ', '_')}_{turnier.datum.strftime('%Y%m%d')}.pdf"
+    
+    return send_file(
+        pdf_buffer,
+        mimetype='application/pdf',
+        as_attachment=True,
+        download_name=filename
+    )
 
 
 if __name__ == '__main__':

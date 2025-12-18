@@ -163,8 +163,11 @@
 <div class="row mt-4" id="paarungsplan-section" style="display: none;">
     <div class="col-md-12">
         <div class="card">
-            <div class="card-header">
-                <h5>Generierter Paarungsplan</h5>
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Generierter Paarungsplan</h5>
+                <button class="btn btn-sm btn-primary" id="exportPdfBtn">
+                    📄 Als PDF exportieren
+                </button>
             </div>
             <div class="card-body" id="paarungsplan-content">
             </div>
@@ -480,15 +483,15 @@
             let html = '';
             Object.keys(rundenMap).sort((a, b) => a - b).forEach(rundenNr => {
                 html += `<h6>Runde ${rundenNr}</h6>`;
-                html += '<table class="table table-sm table-bordered mb-4">';
-                html += '<thead><tr><th>Platz</th><th>Paarung 1</th><th>vs</th><th>Paarung 2</th></tr></thead><tbody>';
+                html += '<table class="table table-bordered mb-4" style="table-layout: fixed;">';
+                html += '<thead><tr><th style="width: 10%;">Platz</th><th style="width: 40%;">Paarung 1</th><th style="width: 10%; text-align: center;">vs</th><th style="width: 40%;">Paarung 2</th></tr></thead><tbody>';
                 
                 rundenMap[rundenNr].sort((a, b) => a.platz_nummer - b.platz_nummer).forEach(p => {
                     html += `<tr>
-                        <td><strong>Platz ${p.platz_nummer}</strong></td>
-                        <td>${p.paarung1.dame.vorname} ${p.paarung1.dame.nachname}<br>+ ${p.paarung1.herr.vorname} ${p.paarung1.herr.nachname}</td>
-                        <td style="text-align: center; vertical-align: middle;"><strong>VS</strong></td>
-                        <td>${p.paarung2.dame.vorname} ${p.paarung2.dame.nachname}<br>+ ${p.paarung2.herr.vorname} ${p.paarung2.herr.nachname}</td>
+                        <td style="vertical-align: middle;"><strong>Platz ${p.platz_nummer}</strong></td>
+                        <td>${p.paarung1.dame.vorname} ${p.paarung1.dame.nachname}<br><small>+</small> ${p.paarung1.herr.vorname} ${p.paarung1.herr.nachname}</td>
+                        <td style="text-align: center; vertical-align: middle; font-weight: bold; font-size: 1.2em;">VS</td>
+                        <td>${p.paarung2.dame.vorname} ${p.paarung2.dame.nachname}<br><small>+</small> ${p.paarung2.herr.vorname} ${p.paarung2.herr.nachname}</td>
                     </tr>`;
                 });
                 
@@ -505,5 +508,10 @@
     
     // Beim Laden: Paarungen anzeigen falls vorhanden
     ladePaarungen();
+    
+    // PDF Export
+    document.getElementById('exportPdfBtn').addEventListener('click', () => {
+        window.location.href = `/api/turniere/${turnierId}/paarungen/pdf`;
+    });
 </script>
 {% endblock %}
